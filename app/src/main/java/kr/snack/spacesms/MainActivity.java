@@ -53,6 +53,10 @@ public class MainActivity extends Activity {
     root.setOrientation(LinearLayout.VERTICAL);
     root.setPadding(dp(18),dp(20),dp(18),dp(30));
     root.setBackgroundColor(0xfff7f8fb);
+    scroll.setOnApplyWindowInsetsListener((v,i)->{
+      v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
+          i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
+    });
     scroll.addView(root);setContentView(scroll);
     add("SNACK 공간예약 자동문자",24);
     add("스페이스클라우드 호스트 앱의 알림을 읽는 실험용 버전입니다. 실제 연동은 아직 검증되지 않았습니다.",13);
@@ -81,13 +85,19 @@ public class MainActivity extends Activity {
     });
     add("4. 자동발송",19);
     auto=new Switch(this);
-    auto.setText("예약 확정 알림에 고객 번호가 확인될 때 발송");
+    auto.setText("예약 확정 · 예약번호 · 예약자 연락처 확인 시 발송");
     auto.setChecked(AppStore.pref(this).getBoolean(AppStore.KEY_AUTO,false));
     root.addView(auto);
     auto.setOnCheckedChangeListener((button,checked)->{
       boolean saved=AppStore.pref(this).getBoolean(AppStore.KEY_AUTO,false);
       if(checked==saved)return;
       if(!checked){AppStore.pref(this).edit().putBoolean(AppStore.KEY_AUTO,false).apply();refresh();return;}
+      if(!AppStore.pref(this).getBoolean("sample",false)){
+        auto.setChecked(false);
+        new AlertDialog.Builder(this).setTitle("먼저 실제 알림을 확인하세요")
+          .setMessage("자동발송을 끈 상태에서 실제 예약 확정 알림이 와야 합니다. 최근 기록의 번호 끝자리와 예약 정보를 대조하세요. 예시 분석은 인정되지 않습니다.")
+          .setPositiveButton("확인",null).show();return;
+      }
       if(!smsAllowed()||!listenerAllowed()||!AppStore.validMessage(AppStore.message(this))){
         auto.setChecked(false);
         new AlertDialog.Builder(this).setTitle("활성화 불가")
@@ -97,13 +107,14 @@ public class MainActivity extends Activity {
       }
       auto.setChecked(false);
       new AlertDialog.Builder(this).setTitle("실제 고객에게 문자 자동발송?")
-        .setMessage("예약 확정 알림에서 고객 번호를 정확히 찾은 경우에만 전송을 시도합니다. 문자 요금이 발생할 수 있습니다. 실제 예약 알림을 검증하기 전에는 켜지 마세요.")
-        .setPositiveButton("활성화",(d,w)->{
+        .setMessage("예약 확정 알림에서 고객 번호를 정확히 찾은 경우에만 전송을 시도합니다. 문자 요금이 발생할 수 있습니다. 실제 예약자 번호와 기록을 대조했고 본인 문자 수신도 확인했나요?")
+        .setPositiveButton("확인했고 활성화",(d,w)->{
           AppStore.pref(this).edit().putBoolean(AppStore.KEY_AUTO,true).apply();
           auto.setChecked(true);refresh();
         }).setNegativeButton("취소",null).show();
     });
     add("5. 테스트",19);
+    add("본인 번호만 입력하세요. 긴 문자는 여러 건으로 나뉘어 과금될 수 있습니다.",13);
     button("예시 예약 알림 분석 (문자 발송 없음)",v->{
       ReservationParser.Analysis a=ReservationParser.parse("예약 확정 예약자 연락처: 010-1234-5678");
       new AlertDialog.Builder(this).setMessage(a.reason+" / "+ReservationParser.masked(a.phone))
@@ -120,7 +131,7 @@ public class MainActivity extends Activity {
         notice("번호·문구·권한을 확인하세요.");return;
       }
       new AlertDialog.Builder(this).setTitle("실제 문자 발송 확인")
-        .setMessage(ReservationParser.masked(p)+" 번호로 전송할까요? 통신사 요금이 발생할 수 있습니다.")
+        .setMessage(p+" (본인 번호)로 전송할까요? 통신사 요금이 발생할 수 있습니다.")
         .setNegativeButton("취소",null).setPositiveButton("발송",(d,w)->{
           notice(SmsDispatch.send(this,p,msg,AppStore.hash("manual|"+p+"|"+System.currentTimeMillis())));
           refresh();

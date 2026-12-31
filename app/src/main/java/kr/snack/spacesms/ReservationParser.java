@@ -9,19 +9,32 @@ import java.util.regex.Pattern;
 public final class ReservationParser {
   private static final Pattern PHONE = Pattern.compile("(?<!\\d)010[ .-]?\\d{4}[ .-]?\\d{4}(?!\\d)");
   private static final Pattern CUSTOMER_PHONE = Pattern.compile("(?:예약자|게스트|고객)\\s*(?:의\\s*)?(?:연락처|전화번호|휴대전화|휴대폰|번호)\\s*[:：=-]?\\s*(010[ .-]?\\d{4}[ .-]?\\d{4})");
-  private static final String[] CONFIRMED = {"예약확정","예약 확정","예약이 확정","예약완료","예약 완료","결제완료","결제 완료","결제가 완료"};
-  private static final String[] EXCLUDED = {"예약취소","예약 취소","취소 완료","환불","결제대기","결제 대기","예약 요청","예약요청","예약 신청","예약신청","승인 대기","예약 변경","예약변경"};
+  private static final Pattern CONFIRMED = Pattern.compile(
+      "(?:^|[\\s\\[(:：])예약이?\\s*확정(?:되었습니다|됐습니다|되었어요|됐어요|완료)?(?=$|[\\s.!\\]:：)])");
+  private static final Pattern EXCLUDED = Pattern.compile(
+      "취소|환불|신청|변경|요청|대기|보류|거절|실패|미확정|예정|불가|만료|아님|아닙|않|필요|가능|해제|확정전|확정후|확정취소");
+  private static final Pattern ID = Pattern.compile(
+      "(?:^|[\\s\\[])예약\\s*(?:번호|[Ii][Dd])\\s*[:：#]\\s*([a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*)(?=$|[\\s\\],])");
+  public static String bookingId(String text) {
+    Matcher ids=ID.matcher(text);
+    String result=null;
+    while(ids.find()){
+      String id=ids.group(1);
+      if(id.length()<4 || id.length()>64 || !id.matches(".*[0-9].*") || valid(id)
+          || (result!=null && !result.equals(id))) return null;
+      result=id;
+    }
+    return result;
+  }
   public static class Analysis {
     public final boolean eligible;
     public final String phone, reason;
     Analysis(boolean e, String p, String r) { eligible=e; phone=p; reason=r; }
   }
   public static Analysis parse(String text) {
-    if(text==null || text.isBlank()) return new Analysis(false,null,"알림이 비어 있습니다.");
-    for(String s: EXCLUDED) if(text.contains(s)) return new Analysis(false,null,"미확정·취소·변경 알림");
-    boolean confirmed=false;
-    for(String s: CONFIRMED) if(text.contains(s)) confirmed=true;
-    if(!confirmed) return new Analysis(false,null,"예약 확정 표시 없음");
+    if(text==null || text.trim().isEmpty()) return new Analysis(false,null,"알림이 비어 있습니다.");
+    if(EXCLUDED.matcher(text.replaceAll("\\s+","")).find()) return new Analysis(false,null,"미확정·취소·변경 알림");
+    if(!CONFIRMED.matcher(text).find()) return new Analysis(false,null,"예약 확정 표시 없음");
     Set<String> distinct=new HashSet<>();
     Matcher all=PHONE.matcher(text);
     while(all.find()) distinct.add(normalize(all.group()));

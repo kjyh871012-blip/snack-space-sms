@@ -18,10 +18,9 @@ final class AppStore {
     SharedPreferences p=pref(c);if(p.getBoolean("sent_"+key,false))return false;
     return p.edit().putBoolean("sent_"+key,true).commit();
   }
-  static void release(Context c,String key){pref(c).edit().remove("sent_"+key).apply();}
   static synchronized void log(Context c,String s){
     String prior=pref(c).getString("log","");
-    String next=s+"\n"+prior;
+    String next=android.text.format.DateFormat.format("MM/dd HH:mm",System.currentTimeMillis())+" "+s+"\n"+prior;
     pref(c).edit().putString("log",next.substring(0,Math.min(next.length(),6000))).apply();
   }
 }
