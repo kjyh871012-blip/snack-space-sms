@@ -17,10 +17,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Android SDK
-        uses: android-actions/setup-android@v3
-      - name: Install Android API 35
-        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Install Android API 35 with runner SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0'
       - name: Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -32,6 +31,15 @@ jobs:
           java -cp build/test-classes ParserTest
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK signature and manifest
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          bin="$ANDROID_HOME/build-tools/35.0.0"
+          "$bin/apksigner" verify --verbose "$apk"
+          "$bin/aapt" dump badging "$apk" > build/badging.txt
+          grep -F "package: name='kr.snack.spacesms'" build/badging.txt
+          grep -F "uses-permission: name='android.permission.SEND_SMS'" build/badging.txt
+          sha256sum "$apk"
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
